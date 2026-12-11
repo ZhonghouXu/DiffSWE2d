@@ -64,6 +64,8 @@ class SWE2D(nn.Module):
         super().__init__()
         self.cfg = config or SWEConfig()
         self.dx, self.dy = float(dx), float(dy)
+        self.fixed_dt: Optional[float] = None
+        self.min_dt_seen = float("inf")
 
         if self.dx <= 0.0 or self.dy <= 0.0:
             raise ValueError(f"dx and dy must be positive, got {self.dx}, {self.dy}.")
@@ -623,7 +625,16 @@ class SWE2D(nn.Module):
         stable_dt = self.cfg.cfl / denominator
 
         # Detach adaptive CFL selection to stabilize inverse BPTT.
-        dt = torch.minimum(stable_dt, max_dt).detach()
+        #dt = torch.minimum(stable_dt, max_dt).detach()
+        if self.fixed_dt is None:
+            dt = torch.minimum(stable_dt, max_dt).detach()
+        else:
+            if self.fixed_dt <= 0:
+                raise ValueError(f"fixed_dt must be positive, got {self.fixed_dt}.")
+            dt = torch.minimum(
+                stable_dt.new_tensor(self.fixed_dt), max_dt
+            ).detach()
+
         if not torch.isfinite(dt):
             raise FloatingPointError("The calculated timestep is non-finite.")
 
@@ -759,6 +770,8 @@ class SWE2D(nn.Module):
                 infiltration=infiltration,
                 boundary_level=level,
             )
+            # track minimum dt for debugging and testing
+            self.min_dt_seen = min(self.min_dt_seen, dt_value)
 
             # Per-step finite-state checks are omitted to avoid GPU
             # synchronization. A callback can provide stricter checking.

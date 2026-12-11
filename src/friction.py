@@ -49,6 +49,8 @@ def smart_friction_coefficient(h, roughness_length, epsilon=1e-12):
     ratio = torch.clamp(h, min=floor) / z0
 
     shallow = 1.0 / torch.clamp(0.46 * ratio, min=floor)
+    shallow = shallow.square()
+    
     log_term = 2.5 * (
         torch.log(torch.clamp(ratio, min=floor))
         - 1.0
